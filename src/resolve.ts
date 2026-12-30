@@ -71,6 +71,19 @@ function fromLocal(dir: string): Resolution | null {
   return null;
 }
 
+// Ask Git for the enclosing worktree rather than walking up past an independent repo.
+function fromWorktreeRoot(dir: string): Resolution | null {
+  let up: string;
+  try {
+    up = execFileSync("git", ["-C", dir, "rev-parse", "--show-cdup"], {
+      encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return null;
+  }
+  return up ? fromLocal(join(dir, up)) : null;
+}
+
 async function fetchText(url: string, timeoutMs: number): Promise<string | null> {
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), redirect: "follow" });
@@ -108,7 +121,7 @@ export async function resolvePolicy(target: string, opts: ResolveOptions = {}): 
   const { slug, path } = parseTarget(target);
 
   if (path) {
-    const local = fromLocal(path);
+    const local = fromLocal(path) ?? fromWorktreeRoot(path);
     if (local) return { ...local, slug };
   } else if (slug && !opts.offline) {
     const remote = await fromRemote(slug, timeoutMs);
